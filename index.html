@@ -388,7 +388,7 @@ input[type=time]{padding-right:6px}
 /* настройки */
 .opt-list{display:flex;flex-direction:column;gap:12px;margin-top:14px}
 .opt{display:flex;gap:10px;align-items:flex-start;cursor:pointer;font-size:13.5px}
-.opt input{margin-top:3px}
+.opt input{margin-top:3px;flex-shrink:0}
 .pill.time{background:var(--accent-soft);color:var(--accent-strong);font-size:13px;padding:4px 6px 4px 10px}
 .pill .x{border:0;background:none;cursor:pointer;color:inherit;opacity:.6;padding:0 4px;font-size:11px}
 .pill .x:hover{opacity:1}
@@ -556,7 +556,20 @@ div.juz{cursor:default}
 .bc.today{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}
 .bc.sel{border-color:var(--accent);box-shadow:inset 0 0 0 2px var(--accent)}
 .bn{display:flex;justify-content:space-between;align-items:baseline;font-weight:650;font-size:13px}
-.bn small{font-weight:500;font-size:10.5px;color:var(--gold)}
+.bn small{font-weight:500;font-size:10.5px;color:var(--gold);margin-left:auto}
+.bc{position:relative}
+/* 1.9: дни поста */
+.fm{color:#7d6ce0;font-size:12px;line-height:1;margin-left:4px;font-style:normal;font-weight:700}
+.bc.fasted .fm{color:var(--ok)}
+.bl.fast{background:rgba(125,108,224,.14);color:#5f4fc9}
+@media (prefers-color-scheme:dark){ :root:not([data-theme="light"]) .bl.fast{color:#b6abff} :root:not([data-theme="light"]) .fm{color:#a99bff} }
+:root[data-theme="dark"] .bl.fast{color:#b6abff} :root[data-theme="dark"] .fm{color:#a99bff}
+.bc.fasted .fm{color:var(--ok)}
+.fast-box{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:rgba(125,108,224,.1);border-radius:12px;padding:10px 12px;margin-bottom:12px}
+.fast-box.ok{background:var(--ok-soft)} .fast-box.no{background:var(--bad-soft)} .fast-box.plain{background:none;padding:0}
+.fb-h{display:flex;gap:8px;align-items:flex-start}.fb-h .fm{font-size:17px;margin:1px 0 0}
+.legend .fm{margin:0 4px 0 0}
+.fast-rows{display:grid;gap:4px;margin-top:10px}.fast-rows>div{display:flex;justify-content:space-between;gap:10px;font-size:13.5px;padding:4px 0;border-bottom:1px solid var(--line)}
 .bl{font-size:11px;line-height:1.25;padding:1px 5px;border-radius:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--accent-soft);color:var(--accent-strong)}
 .bl.done{opacity:.55;text-decoration:line-through}
 .bl.p2{background:var(--bad-soft);color:var(--bad)}
@@ -584,7 +597,10 @@ div.juz{cursor:default}
   .bc{min-height:54px;padding:4px}
   .bl{font-size:0;height:5px;padding:0;border-radius:3px}
   .bl.more{display:none}
-  .bn small{display:none}
+  .bn{flex-direction:column;align-items:flex-start;gap:0;line-height:1.15}
+  .bn small{display:block;margin-left:0;font-size:9.5px}
+  .bn .hm{display:none}
+  .bn .fm{position:absolute;top:3px;right:4px;margin:0}
   .cyc-row{flex-wrap:wrap}
   .cyc-s{width:100%;justify-content:flex-start;padding-left:72px}
 }
@@ -948,6 +964,9 @@ function normalize(s){
   // 1.8: ИИ-помощник — ключи и выбор модели общие (синхронизируются), переписка — у каждого устройства своя
   out.prefs.ai=Object.assign({prov:'gemini',ok:0,noNotes:0},out.prefs.ai||{}); for(const k of ['keys','models','levels']) if(!out.prefs.ai[k]||typeof out.prefs.ai[k]!=='object') out.prefs.ai[k]={}; if(!['gemini','claude','openai','deepseek'].includes(out.prefs.ai.prov)) out.prefs.ai.prov='gemini';
   if(!out.ui.ai||!Array.isArray(out.ui.ai.msgs)) out.ui.ai={msgs:[]};
+  // 1.9: добровольные посты — настройки и отметки «постился» (синхронизируются)
+  { const F=Object.assign({remind:1,time:'20:00',hoff:0,dawud:''},out.prefs.fast||{}); F.on=Object.assign({mt:1,white:1,dhul:1,ashura:1,shaw:1,months:1,dawud:0},F.on||{}); F.hoff=Math.max(-1,Math.min(1,parseInt(F.hoff)||0)); if(!/^\d{1,2}:\d{2}$/.test(F.time||'')) F.time='20:00'; out.prefs.fast=F; }
+  if(!out.fasts||typeof out.fasts!=='object'||Array.isArray(out.fasts)) out.fasts={};
   if(!Array.isArray(out.journal)) out.journal=[]; { const old=Date.now()-420*864e5; out.journal=out.journal.filter(e=>e&&e.id&&(e.ts||0)>old); }
   // 1.4: первичная отметка «всего выученного» в первый день попала в статистику дня — переносим в «выучено раньше»
   if(!(s.ui&&s.ui.mig14)){ const v=out.log.hifz[out.created]; if(v>20) delete out.log.hifz[out.created]; out.ui.mig14=1; }
@@ -1214,7 +1233,10 @@ const streakPill=n=>n?`<span class="pill fire" title="Серия дней под
 // русские григорианские месяцы и «до н. э.», поэтому у системы берём только числа.
 const HIJRI_MONTHS=['мухаррама','сафара','раби аль-авваля','раби ас-сани','джумада аль-уля','джумада ас-сани','раджаба','шаабана','рамадана','шавваля','зуль-када','зуль-хиджа'];
 let HIJRI_FMT;
+// 1.9: поправка даты хиджры (−1 / 0 / +1 день) — если в вашей местности месяц начинается не так, как по Умм аль-Кура
+function hijriOff(){ try{ return +(state.prefs.fast.hoff)||0; }catch(e){ return 0; } }
 function hijriParts(t){
+  const o=hijriOff(); if(o) t=addDays(t,o);
   const d=parseD(t);
   if(HIJRI_FMT===null) return hijriTabular(d);
   for(const cal of HIJRI_FMT?[HIJRI_FMT.cal]:['islamic-umalqura','islamic-civil','islamic']){
@@ -1425,6 +1447,7 @@ function pageSettings(){
   ${syncCard()}
   ${aiSettingsCard()}
   ${remindCard()}
+  ${fastCard()}
   ${ANDROID?`<div class="card"><h2>${ico('folder')}Хранение данных</h2><div class="sub">Данные хранятся во внутренней памяти телефона и сохраняются сразу при каждом изменении и при сворачивании приложения. Раз в день делается автокопия (последние 30). Если в телефоне включено резервное копирование Google, данные приложения тоже попадут в него.<br>Для переноса на другой телефон или компьютер: «Сохранить копию в файл» здесь → «Восстановить из файла» там.</div></div>`
   :HOST?`<div class="card"><h2>${ico('folder')}Программа</h2><div class="sub">Файл данных: ${esc(window.TALIB_DATA_PATH||'')}<br>Каждое изменение сохраняется сразу, а раз в день делается автокопия (хранятся последние 30) в папке backups рядом с файлом данных.</div>
     <div class="row" style="margin-top:14px"><button class="btn" data-act="opendata">${ico('folder')}Открыть папку с данными</button><button class="btn" data-act="shortcut">${ico('link')}Создать ярлык на рабочем столе</button></div></div>`
@@ -1776,6 +1799,7 @@ function pageReports(){
   for(const x of state.texts){ const v=sumR(x.log,R.from,R.to); if(v) rows.push({x,v}); }
   h+=`<div class="grid2" style="margin-top:18px"><div class="card"><h2>${ico('list')}Книги, курсы и тексты за период</h2>${rows.length?`<table class="list"><thead><tr><th>Название</th><th class="right">За период</th><th class="right">Всего</th></tr></thead><tbody>${rows.map(o=>o.it?`<tr><td><b>${esc(o.it.title)}</b><div class="sub">${o.it.kind==='book'?'книга':'уроки'}${finP(o.it)?' · завершено '+fmtDs(o.it.finished):''}</div></td><td class="num right nowrap">+${fmt(o.v)} ${esc(o.it.unit)}</td><td class="num right">${Math.floor(Math.min(1,itemDone(o.it)/o.it.total)*100)}%</td></tr>`:`<tr><td><b>${esc(o.x.title)}</b><div class="sub">текст</div></td><td class="num right nowrap">+${fmt(o.v)} пунктов</td><td class="num right">${Math.floor(txMem(o.x)/Math.max(1,o.x.items.length)*100)}%</td></tr>`).join('')}</tbody></table>`:'<div class="msg">За этот период записей нет.</div>'}</div>
     <div class="card"><h2>${ico('clock')}Время по занятиям</h2>${ck.length?ck.map(c=>`<div class="hbar"><div class="kv"><span>${esc(catName(c))}</span><b>${hm(cats[c])}</b></div><div class="bar"><span style="width:${cats[c]/cmax*100}%"></span></div></div>`).join(''):'<div class="msg">Время за этот период не записывалось. Включите таймер занятий в боковой панели.</div>'}</div></div>`;
+  if(Object.keys(state.fasts).length) h+=`<div style="margin-top:18px">${fastReport(R,P)}</div>`;
   h+=`<div style="margin-top:18px">${historyFold('rep-hist',null,true)}</div>`;
   return h;
 }
@@ -1825,7 +1849,7 @@ function timerAlarm(){ if(!ANDROID) return; const T=state.timer;
   else hostSend('timer\n0'); }
 function sendRemind(){
   if(!HOST) return; const r=state.ui.remind, p=pendingTasks(), a=pendingTasks(true);
-  const cfg=JSON.stringify({on:!!r.on,times:r.times,tray:!!r.tray,date:today(),text:p.length?'Ещё не выполнено: '+p.join(', '):'',all:a.length?'Сегодня ещё не было занятий: '+a.join(', '):'',tasks:tasksOn(today()).filter(k=>k.time&&!isDone(k,today())).map(k=>({time:k.time,text:k.text}))});
+  const cfg=JSON.stringify({on:!!r.on,times:r.times,tray:!!r.tray,date:today(),text:p.length?'Ещё не выполнено: '+p.join(', '):'',all:a.length?'Сегодня ещё не было занятий: '+a.join(', '):'',tasks:tasksOn(today()).filter(k=>k.time&&!isDone(k,today())).map(k=>({time:k.time,text:k.text})).concat(fastRemind()||[])});
   if(cfg!==UI.lastRemind){ UI.lastRemind=cfg; hostSend('remind\n'+cfg); }
 }
 function remindCard(){
@@ -2365,6 +2389,11 @@ function calEvents(D){
   for(const k of state.tasks) if(k.due===D&&!(k.rep)) add(k.done?'ok':'due','Срок задачи: '+k.text);
   const h=hijriParts(D), he=HIJRI_EVENTS[h.m+'-'+h.d]; if(he) add('isl',he);
   if(h.m===9&&[20,22,24,26,28].includes(h.d)) add('isl',`Вечером — ${h.d+1}-я ночь Рамадана`);
+  { const f=fastInfo(D), on=fastP().on; // 1.9: желательные посты (понедельник и четверг — только значком ☾, без строки)
+    if(on.white&&((h.d===13&&!f.forbid)||(h.m===12&&h.d===14))) add('fast',`Белые дни: пост ${h.m===12?'14–15':'13–15'}`);
+    if(on.dhul&&h.m===12&&h.d===1) add('fast','10 дней Зуль-Хиджа: пост 1–9');
+    if(on.ashura&&h.m===1&&h.d===9) add('fast','Тасуа — пост');
+    if(on.shaw&&h.m===10&&h.d===2) add('fast','6 дней Шавваля — можно начинать'); }
   return ev;
 }
 function pageCalendar(){
@@ -2377,13 +2406,14 @@ function pageCalendar(){
   for(let i=0;i<shift;i++) g+='<div class="bc empty"></div>';
   for(let i=1;i<=n;i++){ const D=ds(new Date(y,m,i)), T=tasksOn(D), E=calEvents(D), hh=hijriParts(D);
     const lines=[...T.map(k=>`<div class="bl t${isDone(k,D)?' done':''}${k.prio?' p'+k.prio:''}">${k.time?`<b>${k.time}</b> `:''}${esc(k.text)}</div>`),...E.map(e=>`<div class="bl ${e.cls}">${esc(e.txt)}</div>`)];
-    g+=`<div class="bc${D===t?' today':''}${D===sel?' sel':''}${hh.m===9?' ram':''}" data-act="cal-pick" data-d="${D}"><div class="bn"><span>${i}</span><small>${hh.d===1?hh.d+' '+HIJRI_MONTHS[hh.m-1].slice(0,6)+'.':hh.d}</small></div>${lines.slice(0,3).join('')}${lines.length>3?`<div class="bl more">+${lines.length-3}</div>`:''}</div>`; }
+    g+=`<div class="bc${D===t?' today':''}${D===sel?' sel':''}${hh.m===9?' ram':''}${state.fasts[D]?' fasted':''}" data-act="cal-pick" data-d="${D}"><div class="bn"><span>${i}</span>${fastDay(D)||state.fasts[D]?`<i class="fm" title="${esc(state.fasts[D]?'Постился':'День поста: '+fastText(fastInfo(D)))}">☾</i>`:''}<small>${hh.d}${hh.d===1?`<span class="hm"> ${HIJRI_MONTHS[hh.m-1].slice(0,6)}.</span>`:''}</small></div>${lines.slice(0,3).join('')}${lines.length>3?`<div class="bl more">+${lines.length-3}</div>`:''}</div>`; }
   g+='</div>';
-  h+=`<div class="card cal-card">${g}<div class="legend"><span><i style="background:var(--accent)"></i>задачи</span><span><i style="background:var(--bad)"></i>сроки</span><span><i style="background:var(--ok)"></i>начало / завершение</span><span><i style="background:var(--gold)"></i>исламские даты</span><span><i style="background:var(--gold-soft);border:1px solid var(--gold-mid)"></i>Рамадан</span></div></div>`;
+  h+=`<div class="card cal-card">${g}<div class="legend"><span><i style="background:var(--accent)"></i>задачи</span><span><i style="background:var(--bad)"></i>сроки</span><span><i style="background:var(--ok)"></i>начало / завершение</span><span><i style="background:var(--gold)"></i>исламские даты</span><span><i style="background:var(--gold-soft);border:1px solid var(--gold-mid)"></i>Рамадан</span><span><b class="fm">☾</b>день поста</span><span class="sub">мелкое число — дата по хиджре</span></div></div>`;
   const T=tasksOn(sel), E=calEvents(sel), hs=hijriParts(sel);
   let sl=parseD(sel).toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'}); sl=sl.charAt(0).toUpperCase()+sl.slice(1);
   h+=`<div class="grid2"><div class="card"><h2>${ico('cal')}${sl} <span class="sub" style="font-weight:500">· ${hs.d} ${HIJRI_MONTHS[hs.m-1]} ${hs.y}</span></h2>
       ${E.length?`<div class="row" style="margin-bottom:10px">${E.map(e=>`<span class="pill ev-${e.cls}">${esc(e.txt)}</span>`).join('')}</div>`:''}
+      ${fastBlock(sel)}
       <div class="dtasks">${T.length?T.map(k=>taskRow(k,sel,false)).join(''):'<div class="muted" style="padding:6px 0">Задач на этот день нет.</div>'}</div>${quickAdd(sel)}
       <div class="row" style="margin-top:10px"><button class="btn sm" data-act="dy-open" data-d="${sel}">${ico('diary')}Открыть в ежедневнике</button></div></div>
     <div class="card"><h2>${ico('chart')}Занятия в этот день</h2>${daySummary(sel)}${(dayRec(sel).note||'').trim()?`<h3>Заметка</h3><div class="msg" style="white-space:pre-wrap">${esc(dayRec(sel).note)}</div>`:''}</div></div>`;
@@ -2785,7 +2815,7 @@ const SY_SEP='\u001f', SY_SKIP=new Set(['ui','timer','sy']), SY_TOMB_DAYS=365;
 const SY_IDARR=['items','tasks','texts','quran\u001fgoals','journal'];
 const syPats=a=>a.map(p=>p.split('/'));
 // «словари»: каждый ключ — отдельная запись (побеждает более свежее изменение)
-const SY_MAPS=syPats(['quran/mem','quran/rev','quran/lastRev','quran/cycleDone','diary','ach','ramadan/*','texts/*/mem','texts/*/rev','texts/*/rv/done','tasks/*/doneOn','quran/pages','prefs/hide']);
+const SY_MAPS=syPats(['quran/mem','quran/rev','quran/lastRev','quran/cycleDone','diary','ach','ramadan/*','texts/*/mem','texts/*/rev','texts/*/rv/done','tasks/*/doneOn','quran/pages','prefs/hide','fasts']);
 // «счётчики» (страниц за день, минут…): каждое устройство хранит свой вклад, итог — сумма вкладов
 const SY_CNTS=syPats(['log/hifz','log/rev','khatm/log','items/*/log','texts/*/log','texts/*/revLog','time/*']);
 const syMatch=(pats,segs)=>{ const g=segs.map(s=>s[0]==='#'?'*':s); return pats.some(p=>p.length===g.length&&p.every((x,i)=>x==='*'||x===g[i])); };
@@ -2966,7 +2996,7 @@ addEventListener('scroll',navScroll,{passive:true});
 
 /* ===================== 1.5.2: ВЕРСИЯ И ОБНОВЛЕНИЯ ВЕБ-ВЕРСИИ ===================== */
 // Номер версии (менять при каждом выпуске). Веб-версия сама проверяет сайт и предлагает обновиться.
-const APP_VER='1.8.0';
+const APP_VER='1.9.0';
 const verNum=v=>String(v).split('.').map(n=>+n||0).reduce((a,n,i)=>a+n*Math.pow(1000,2-i),0);
 var UPD_LAST=0;
 async function checkUpdate(force){ if(HOST||!('serviceWorker' in navigator)) return false; if(!force&&Date.now()-UPD_LAST<10*60000) return false; UPD_LAST=Date.now();
@@ -3240,6 +3270,67 @@ Object.assign(A,{
 });
 document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&PDFV) closePdfViewer(); });
 { const back=window.talibBack; window.talibBack=()=>{ if(PDFV){ closePdfViewer(); return true; } return back(); }; }
+
+/* ===================== 1.9: ДОБРОВОЛЬНЫЕ ПОСТЫ ===================== */
+const FAST_KINDS=[['mt','Понедельник и четверг','каждую неделю'],['white','Белые дни','13, 14 и 15 числа каждого месяца по хиджре'],['dhul','Первые дни Зуль-Хиджа','1–9 Зуль-Хиджа, особенно день Арафа (9-е)'],
+  ['ashura','Тасуа и Ашура','9 и 10 Мухаррама'],['shaw','6 дней Шавваля','любые 6 дней со 2 по 30 Шавваля'],['months','Мухаррам и Шаабан','месяцы, в которые желательно больше поститься — пометка в карточке дня, без напоминаний'],['dawud','Пост Дауда','через день']];
+const FAST_ALL={mt:1,white:1,dhul:1,ashura:1,shaw:1,months:1,dawud:1};
+const fastP=()=>state.prefs.fast;
+// причины поста в этот день; forbid — поститься нельзя (Иды, дни ташрика); ram — Рамадан (обязательный пост)
+function fastInfo(D,all){ const h=hijriParts(D), F=fastP(), on=all?FAST_ALL:F.on, w=dow(D), out=[], add=(k,t)=>{ if(on[k]) out.push({k,t}); };
+  if(h.m===10&&h.d===1) return {h,forbid:'Ид аль-Фитр',kinds:[]};
+  if(h.m===12&&h.d===10) return {h,forbid:'Ид аль-Адха',kinds:[]};
+  if(h.m===12&&h.d>=11&&h.d<=13) return {h,forbid:'дни ташрика',kinds:[]};
+  if(h.m===9) return {h,ram:true,kinds:[]};
+  if(w===1) add('mt','понедельник'); if(w===4) add('mt','четверг');
+  if(h.d>=13&&h.d<=15) add('white','белый день');
+  if(h.m===12&&h.d<=9) add('dhul',h.d===9?'день Арафа':'дни Зуль-Хиджа');
+  if(h.m===1&&h.d===9) add('ashura','Тасуа'); if(h.m===1&&h.d===10) add('ashura','Ашура');
+  if(h.m===10&&h.d>=2) add('shaw','6 дней Шавваля');
+  if(on.dawud&&F.dawud&&D>=F.dawud&&diffDays(F.dawud,D)%2===0) out.push({k:'dawud',t:'пост Дауда'});
+  const gen=on.months&&(h.m===1||(h.m===8&&h.d<29))?(h.m===1?'Месяц Мухаррам':'Месяц Шаабан'):'';
+  return {h,kinds:out,gen}; }
+const fastDay=D=>fastInfo(D).kinds.length>0;
+const fastText=f=>{ const a=f.kinds.map(x=>x.t); return a.length>1?a.slice(0,-1).join(', ')+' и '+a[a.length-1]:(a[0]||''); };
+// сколько из 6 дней Шавваля отмечено в этом Шаввале
+function shawCount(D){ const h=hijriParts(D); if(h.m!==10) return 0; const s=addDays(D,1-h.d); let n=0;
+  for(let i=1;i<31;i++){ const d=addDays(s,i); if(hijriParts(d).m!==10) break; if(state.fasts[d]) n++; } return n; }
+function fastBlock(D){ const f=fastInfo(D), t=today(), done=!!state.fasts[D];
+  if(f.forbid) return `<div class="fast-box no"><div class="fb-h"><span class="fm">☾</span><div>В этот день поститься нельзя — ${f.forbid}.</div></div></div>`;
+  if(f.ram) return `<div class="fast-box"><div class="fb-h"><span class="fm">☾</span><div>Рамадан — обязательный пост. Отметка поста — в разделе «Рамадан».</div></div>${isOn('ramadan')?`<button class="btn sm" data-act="nav" data-p="ramadan">Открыть</button>`:''}</div>`;
+  const btn=D<=t?`<button class="btn sm${done?' primary':''}" data-act="fast-mark" data-d="${D}">${done?ico('check')+'Постился':'Отметить: постился'}</button>`:'';
+  if(!f.kinds.length&&!f.gen) return done||D<=t?`<div class="fast-box${done?' ok':' plain'}">${done?`<div class="fb-h"><span class="fm">☾</span><div><b>Добровольный пост</b></div></div>`:''}${btn}</div>`:'';
+  const sh=f.kinds.some(x=>x.k==='shaw')?`<div class="sub">6 дней Шавваля: отмечено ${Math.min(6,shawCount(D))} из 6</div>`:'';
+  return `<div class="fast-box${done?' ok':''}"><div class="fb-h"><span class="fm">☾</span><div>${f.kinds.length?`<b>Желательный пост: ${esc(fastText(f))}</b>`:'<b>Добровольный пост</b>'}${f.gen?`<div class="sub">${f.gen} — желательно больше поститься</div>`:''}${sh}</div></div>${btn}</div>`; }
+// напоминание накануне вечером (уходит вместе с задачами дня — тем же способом, что и напоминания ежедневника)
+function fastRemind(){ const F=fastP(); if(!F.remind) return null; const d=addDays(today(),1), f=fastInfo(d); if(!f.kinds.length) return null;
+  return {time:F.time,text:`Завтра пост: ${fastText(f)} (${f.h.d} ${HIJRI_MONTHS[f.h.m-1]})`}; }
+function fastCard(){ const F=fastP(), r=state.ui.remind, th=hijriParts(today());
+  return `<div class="card"><h2><span class="fm" style="font-size:18px;margin:0 8px 0 0">☾</span>Посты</h2><div class="sub">Какие желательные посты показывать в календаре и о каких напоминать накануне вечером. В Иды и дни ташрика пост не показывается.</div>
+    <div class="opt-list">${FAST_KINDS.map(([k,l,d])=>`<label class="opt"><input type="checkbox" data-chg="fast-on" data-k="${k}" ${F.on[k]?'checked':''}><span><b>${l}</b><br><span class="sub">${d}</span></span></label>${k==='dawud'&&F.on.dawud?`<div class="row" style="margin-left:28px"><span class="sub">Первый день поста</span><input type="date" data-chg="fast-dawud" value="${F.dawud||today()}" style="width:170px"></div>`:''}`).join('')}</div>
+    <h3>Напоминание</h3>
+    ${HOST?`<div class="opt-list"><label class="opt"><input type="checkbox" data-chg="fast-remind" ${F.remind?'checked':''}><span><b>Напоминать накануне</b><br><span class="sub">например: «Завтра пост: понедельник и белый день (13 раджаба)»</span></span></label></div>
+    <div class="row" style="margin-left:28px"><span class="sub">Время</span><input type="time" data-chg="fast-time" value="${F.time}" style="width:110px"></div>`:''}
+    <div class="sub" style="margin-top:8px">${!HOST?'Веб-версия (iPhone, iPad, браузер) не может сама присылать уведомления — дни поста видны в календаре.':!r.on?'<b>Сейчас напоминания выключены</b> — включите «Напоминать о невыполненных задачах» в блоке «Напоминания».':'Уведомление придёт, если в этот день вы хотя бы раз открывали Талиб'+(ANDROID?'.':' (программа должна быть запущена или свёрнута в трей).')}</div>
+    <h3>Дата по хиджре</h3>
+    <div class="row"><div class="seg">${[[-1,'−1 день'],[0,'как есть'],[1,'+1 день']].map(([v,l])=>`<label><input type="radio" name="hoff" value="${v}" data-chg="fast-hoff" ${F.hoff===v?'checked':''}><span>${l}</span></label>`).join('')}</div><span class="sub">Сегодня: <b>${th.d} ${HIJRI_MONTHS[th.m-1]} ${th.y}</b></span></div>
+    <div class="sub" style="margin-top:8px">Программа считает по календарю Умм аль-Кура. Если в вашей местности месяц начался на день раньше или позже — поправьте здесь. Это влияет на календарь, белые дни, Арафу, Ашуру и даты Рамадана.</div></div>`; }
+function fastReport(R,P){ const inR=(a,b)=>Object.keys(state.fasts).filter(d=>d>=a&&d<=b).sort(), days=inR(R.from,R.to), prev=inR(P.from,P.to).length;
+  const by={}; let other=0; for(const d of days){ const ks=[...new Set(fastInfo(d,true).kinds.map(x=>x.k))]; if(!ks.length){ other++; continue; } for(const k of ks) by[k]=(by[k]||0)+1; }
+  const rows=FAST_KINDS.filter(([k])=>by[k]).map(([k,l])=>`<div><span>${l}</span><b>${by[k]}</b></div>`).join('')+(other?`<div><span>Другие дни</span><b>${other}</b></div>`:'');
+  return `<div class="card"><h2><span class="fm" style="font-size:18px;margin:0 8px 0 0">☾</span>Добровольные посты</h2>
+    <div class="row" style="align-items:baseline"><span style="font:700 22px/1.15 'Segoe UI Variable Display','Segoe UI',sans-serif">${days.length}</span><span class="sub">${plural(days.length,'день','дня','дней')} поста</span>${delta(days.length,prev)}</div>
+    ${days.length?`<div class="fast-rows">${rows}</div><div class="sub" style="margin-top:8px">День может относиться к нескольким видам (например, понедельник и белый день).</div>`:'<div class="sub" style="margin-top:8px">За этот период постов не отмечено. Отметка — в календаре: нажмите на день → «Отметить: постился».</div>'}</div>`; }
+Object.assign(A,{
+  'fast-mark':el=>{ const d=el.dataset.d; if(d>today()) return; const on=!state.fasts[d]; act(on?'Пост отмечен'+dayNote(d):'Отметка поста снята',()=>{ if(on) state.fasts[d]=1; else delete state.fasts[d]; }); },
+});
+Object.assign(CHG,{
+  'fast-on':el=>{ const F=fastP(), k=el.dataset.k; F.on[k]=el.checked?1:0; if(k==='dawud'&&el.checked&&!F.dawud) F.dawud=today(); save(); render(); },
+  'fast-dawud':el=>{ if(isDate(el.value)){ fastP().dawud=el.value; save(); render(); } },
+  'fast-remind':el=>{ fastP().remind=el.checked?1:0; save(); render(); },
+  'fast-time':el=>{ if(/^\d{1,2}:\d{2}$/.test(el.value)){ fastP().time=el.value; save(); render(); } },
+  'fast-hoff':el=>{ fastP().hoff=+el.value||0; RAM_CACHE=null; save(); render(); toast('Дата по хиджре: '+hijri(today())); },
+});
 
 /* ===================== 1.8: ИИ-ПОМОЩНИК ===================== */
 // Запросы идут напрямую с устройства к выбранному сервису (Gemini, Claude, ChatGPT, DeepSeek) по ключу пользователя.
