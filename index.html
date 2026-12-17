@@ -489,7 +489,7 @@ div.juz{cursor:default}
 .fold[open] .fold-c svg{transform:rotate(180deg)}
 .fold-b{padding:0 var(--s4) var(--s4);overflow-x:auto}
 .fold-b>h3:first-child{margin-top:0} .fold[open]>.fold-b,.more[open]>.mk{animation:unfold var(--d2) var(--e-out)} @keyframes unfold{from{opacity:0;transform:translateY(-8px)}}
-.cyc-cells{display:flex;gap:var(--s1);margin-top:var(--s2)}
+.cp-h{align-items:center} .cp-h h2{font-size:var(--t-head);margin:0} .cyc-cells{display:flex;gap:var(--s1);margin-top:var(--s2)}
 .cyc-cell{flex:1;height:8px;border-radius:var(--r-full);background:var(--surface3)}
 .cyc-cell.ok{background:var(--accent)} .cyc-cell.miss{background:var(--bad)} .cyc-cell.now{background:var(--gold)}
 @media (max-width:860px){
@@ -714,6 +714,9 @@ function normalize(s){
   { const q=out.quran; if(!q.revMode) q.revMode='cycle'; if(!q.cycleDays) q.cycleDays=7; if(!q.revOrder) q.revOrder='asc'; if(!q.cycleStart) q.cycleStart=today(); if(!q.cycleDone||typeof q.cycleDone!=='object') q.cycleDone={};
     // 1.4: старые ключи «круг:день» → с подписью настроек круга
     const sig=`${q.cycleStart}/${q.cycleDays}/${q.revOrder}`; for(const k of Object.keys(q.cycleDone)) if(/^\d+:\d+$/.test(k)){ q.cycleDone[sig+'#'+k]=q.cycleDone[k]; delete q.cycleDone[k]; }
+    // 2.2: ручные дни круга {m: auto|man|off, it: [{k:'juz'|'sura',n} | {k:'pg',a,b}]}; нет plan — всё автоматически
+    if(q.plan!==undefined){ const num=(v,max)=>Number.isInteger(v)&&v>=1&&v<=max; if(!Array.isArray(q.plan)) delete q.plan;
+      else q.plan=q.plan.slice(0,60).map(x=>{ if(x&&x.m==='off') return {m:'off'}; const it=x&&x.m==='man'&&Array.isArray(x.it)?x.it.filter(y=>y&&(y.k==='juz'?num(y.n,30):y.k==='sura'?num(y.n,114):y.k==='pg'&&num(y.a,TOTAL_PAGES)&&num(y.b,TOTAL_PAGES)&&y.a<=y.b)):[]; return it.length?{m:'man',it}:{m:'auto'}; }); }
     if(!q.pages||typeof q.pages!=='object') q.pages={};
     if(!q.hifzMethod) q.hifzMethod='pages'; if(!q.revMethod) q.revMethod='pages'; }
   out.texts=Array.isArray(s.texts)?s.texts.map(x=>{ const t=Object.assign({author:'',items:[],mem:{},rev:{},goal:0,wd:ALLW(),deadline:'',log:{},revLog:{},created:today(),mu:'item'},x); if(!t.ru) t.ru=t.mu;
@@ -1135,7 +1138,7 @@ function dayRows(d){
     const v=state.log.hifz[d]||0, g=+q.goal||0, done=g>0?v>=g-eps:v>0, nx=nextHifzPage(), n=Math.max(1,Math.ceil(g>0&&!done?g-v:g||1)), b=Math.min(TOTAL_PAGES,nx+n-1), S=surahAtPage(nx);
     add({k:'hifz',g:'Коран',t:'Заучивание',s:done?`Выучено ${fmt(v)} стр.`:`${pgText(nx,b)}, ${esc(S.name)}`,ar:done?'':ARABIC[S.n-1],done,part:pct(v,g),off:!q.wd[wd],cnt:g>0&&q.wd[wd],quick:g>0?()=>A['hm-next']({dataset:{a:nx,b}}):null}); }
   if(isOn('rev')&&T.ay>0){
-    const v=state.log.rev[d]||0, g=revGoal(), met=g>0&&v>=g-eps;
+    const v=state.log.rev[d]||0, g=revGoal(d), met=g>0&&v>=g-eps;
     if(q.revMode!=='smart'){ const o=revPortion(d);
       if(o.pending) add({k:'rev',g:'Коран',t:'Повторение',s:'Круг начнётся '+fmtD(o.C.curStart),off:true});
       else if(o.P.segs.length) add({k:'rev',g:'Коран',t:'Повторение',s:o.done||met?`Повторено ${fmt(v)} стр.`:portionName(o.P),done:!!o.done||met,part:pct(v,g),off:!q.wd[wd],cnt:g>0&&q.wd[wd],quick:()=>A['cyc-done']({dataset:{i:o.ix,q:3}})}); }
@@ -1235,7 +1238,7 @@ function markSpec(){ const M=UI.mk, d=M.d, [kind,id]=M.k.split(':'), q=state.qur
   if(kind==='hifz'){ const v=state.log.hifz[d]||0, g=+q.goal||0;
     return {t:'Заучивание',s:state_(v,g,'стр.'),key:'hifz',u:pages,int:1,n:Math.max(1,Math.ceil(v<g?g-v:1)),from:nextHifzPage()||1,hint:span,
       save:(n,a)=>{ const b=Math.min(TOTAL_PAGES,a+n-1), st=pagesMemStat(a,b); if(st.tot&&st.mem===st.tot) return toast(`${pgText(a,b)} уже отмечены как выученные`); A['hm-next']({dataset:{a,b}}); },more:['hifz','По сурам, аятам или джузам']}; }
-  if(kind==='rev'){ const v=state.log.rev[d]||0, g=revGoal(), smart=q.revMode==='smart', o=smart?null:revPortion(d), has=o&&!o.pending&&o.P.segs.length&&!o.done, mode=M.mode||(has?'portion':smart?'list':'pages'), L=smart?revSuggest():[], from=q.lastRevTo?(q.lastRevTo%TOTAL_PAGES)+1:1;
+  if(kind==='rev'){ const v=state.log.rev[d]||0, g=revGoal(d), smart=q.revMode==='smart', o=smart?null:revPortion(d), has=o&&!o.pending&&o.P.segs.length&&!o.done, mode=M.mode||(has?'portion':smart?'list':'pages'), L=smart?revSuggest():[], from=q.lastRevTo?(q.lastRevTo%TOTAL_PAGES)+1:1;
     const tabs=has?[['portion','Порция дня'],['pages','Страницы']]:smart&&L.length?[['list','Пора повторить'],['pages','Страницы']]:null;
     const R={t:'Повторение',s:state_(v,g,'стр.'),key:'rev',tabs,mode,rate:1,more:['rev','План и состояние страниц']};
     if(mode==='portion') return Object.assign(R,{fixed:`${portionName(o.P)}<div class="sub">${portionPages(o.P)}, примерно ${fmt(o.P.pg)} стр.</div>`,btn:'Записать порцию',save:()=>A['cyc-done']({dataset:{i:o.ix,q:M.q}})});
@@ -1595,8 +1598,8 @@ const ACH=[
   {id:'s30',icon:'flame',t:'Месяц постоянства',d:'30 дней подряд выполнять цель заучивания',p:()=>[streak(state.log.hifz,state.quran.goal,state.quran.wd),30]},
   {id:'s100',icon:'flame',t:'Сто дней',d:'100 дней подряд выполнять цель заучивания',p:()=>[streak(state.log.hifz,state.quran.goal,state.quran.wd),100]},
   {id:'s365',icon:'flame',t:'Год без пропусков',d:'365 дней подряд выполнять цель заучивания',p:()=>[streak(state.log.hifz,state.quran.goal,state.quran.wd),365]},
-  {id:'r7',icon:'rev',t:'Верность повторению',d:'7 дней подряд выполнять цель повторения',p:()=>[streak(state.log.rev,revGoal(),state.quran.wd),7]},
-  {id:'r30',icon:'rev',t:'Крепкая память',d:'30 дней подряд выполнять цель повторения',p:()=>[streak(state.log.rev,revGoal(),state.quran.wd),30]},
+  {id:'r7',icon:'rev',t:'Верность повторению',d:'7 дней подряд выполнять цель повторения',p:()=>[revStreak(),7]},
+  {id:'r30',icon:'rev',t:'Крепкая память',d:'30 дней подряд выполнять цель повторения',p:()=>[revStreak(),30]},
   {id:'sur1',icon:'hifz',t:'Первая сура',d:'Выучить первую суру полностью',p:()=>[quranTotals().full,1]},
   {id:'sur10',icon:'hifz',t:'Десять сур',d:'Выучить 10 сур полностью',p:()=>[quranTotals().full,10]},
   {id:'sur50',icon:'hifz',t:'Пятьдесят сур',d:'Выучить 50 сур полностью',p:()=>[quranTotals().full,50]},
@@ -1672,7 +1675,7 @@ function pageReports(){
   // текущий период ещё идёт — сравниваем с тем же числом дней прошлого
   const ongoing=R.to>today(); if(ongoing){ const pe=addDays(P.from,diffDays(R.from,today())); if(pe<P.to) P.to=pe; }
   const M=metrics(L,R.from,R.to), PM=metrics(L,P.from,P.to), q=state.quran;
-  const K=[['hifz','Заучивание','стр.',q.goal],['rev','Повторение','стр.',revGoal()],['khatm','Чтение Корана','стр.',state.khatm.goal],['book','Книги','стр.',0],['lesson','Уроки','',0],['text','Матны','',0],['time','Время','ч',0]].filter(([k])=>M[k]>0);
+  const K=[['hifz','Заучивание','стр.',q.goal],['rev','Повторение','стр.',revAvg()],['khatm','Чтение Корана','стр.',state.khatm.goal],['book','Книги','стр.',0],['lesson','Уроки','',0],['text','Матны','',0],['time','Время','ч',0]].filter(([k])=>M[k]>0);
   const val=(k,v)=>k==='time'?hm(v):fmt(v), unit={hifz:'стр. выучено',rev:'стр. повторено',khatm:'стр. Корана прочитано',book:'стр. книг',lesson:plural(M.lesson,'урок','урока','уроков'),text:plural(M.text,'пункт','пункта','пунктов')+' матнов',time:'занятий'};
   let h=pageHead('reports','Отчёты','',`<button class="btn" data-act="rep-csv">Excel</button><button class="btn" data-act="rep-pdf">PDF</button>`)+`<div class="stack"><div class="sec no-print rep-h"><div>${segR('rk',[['week','Неделя'],['month','Месяц'],['year','Год']],R0.kind,'rep-kind')}</div>
     <div class="per"><button class="btn round" data-act="rep-nav" data-d="-1" aria-label="Предыдущий период">${ico('back')}</button><b>${R.label}</b><button class="btn round" data-act="rep-nav" data-d="1" aria-label="Следующий период" ${R0.off>=0?'disabled':''}>${ico('next')}</button></div></div><div class="print-only"><h2>Отчёт: ${R.label}</h2></div>`;
@@ -1974,33 +1977,53 @@ const openUrl=u=>{ u=String(u||'').trim(); if(!/^(https?:\/\/|tg:\/\/)/i.test(u)
 
 /* ===================== ПОВТОРЕНИЕ ПО КРУГУ ===================== */
 // Всё выученное делится на N дней (по умолчанию 7): каждый день — своя порция.
-function revGoal(){ const q=state.quran; if(q.revMode==='smart') return +q.revGoal||0; const P=quranTotals().pg; return P>0?r3(P/(q.cycleDays||7)):0; }
+function revAvg(){ const q=state.quran; if(q.revMode==='smart') return +q.revGoal||0; const P=quranTotals().pg; return P>0?r3(P/(q.cycleDays||7)):0; }
+// норма дня: при ручной настройке — то, что стоит в этот день (в выходной 0), иначе средняя по кругу
+function revGoal(d){ if(state.quran.revMode==='smart'||!cycPlan()) return revAvg(); const C=cycleInfo(); return C.pending?revAvg():r3(C.portions[cycIx(C,d||today())].pg); }
+function cycIx(C,d){ return ((diffDays(C.curStart,d)%C.N)+C.N)%C.N; }
+// дни подряд: выходные круга не прерывают; прошлые дни не строже средней нормы (план мог быть другим)
+function revStreak(){ const wd=state.quran.wd, log=state.log.rev; if(state.quran.revMode==='smart'||!cycPlan()) return streak(log,revAvg(),wd); if(!wd.some(Boolean)) return 0;
+  const C=cycleInfo(), avg=revAvg(), t=today(); let d=t, s=0;
+  for(let i=0;i<4000;i++,d=addDays(d,-1)){ if(!wd[dow(d)]) continue; const v=log[d]||0, pg=r3(C.portions[cycIx(C,d)].pg), g=d<t?Math.min(pg,avg):pg; if(g>0?v>=g-1e-6:v>0) s++; else if(g>0&&d<t) break; }
+  return s; }
+// ручная настройка дней круга (или null, если всё автоматически). Здесь только function: достижения считаются при запуске раньше, чем выполнится этот кусок
+function cycPlan(p,N){ p=p===undefined?state.quran.plan:p; N=N||state.quran.cycleDays||7; return Array.isArray(p)&&p.slice(0,N).some(x=>x.m!=='auto')?Array.from({length:N},(_,i)=>p[i]||{m:'auto'}):null; }
+function planSegs(x){ if(x.k==='juz') return juzSegments(x.n); if(x.k==='sura') return rangeSegs(x.n,x.n); const M=planSegs.m=planSegs.m||{}, k=x.a+'-'+x.b; return M[k]=M[k]||pagesToSegs(x.a,x.b); }
+function planKey(x){ return x.k==='pg'?'pg'+x.a+'-'+x.b:x.k+x.n; }
+function planName(x){ return x.k==='juz'?'Джуз '+x.n+(juzStats(x.n).frac<1?' (выученная часть)':''):x.k==='sura'?x.n+'. '+SUR[x.n-1].name:x.a===x.b?'Страница '+x.a:'Страницы '+x.a+'–'+x.b; }
+function segsHit(A,B){ return A.some(g=>B.some(h=>g.s===h.s&&g.from<=h.to&&h.from<=g.to)); }
 function juzOfAyah(s,a){ let j=1; for(const J of JUZ){ if(J.s<s||(J.s===s&&J.a<=a)) j=J.n; } return j; }
-function cycleInfo(){
+function cycleInfo(planTry){
   const q=state.quran, N=q.cycleDays||7, t=today(), ord=q.revOrder||'asc';
-  const portions=Array.from({length:N},()=>({segs:[],pg:0})), total=quranTotals().pg, per=total/N;
+  const days=Array.from({length:N},()=>({segs:[],pg:0})), plan=cycPlan(planTry,N), taken=new Set();
+  // ручные дни: ровно то, что выбрано (из выученного); остальное делится между днями «Авто»
+  if(plan) plan.forEach((x,i)=>{ const P=days[i]; if(x.m==='off') P.off=true; if(x.m!=='man') return; const own=new Set(); P.it=x.it; P.name=x.it.map(planName).join(', ');
+    for(const y of x.it) for(const g of planSegs(y)){ const m=memStr(g.s); let cur=null; for(let a=g.from;a<=g.to;a++){ const k=g.s*1000+a; if(m.charCodeAt(a-1)!==49||own.has(k)) continue; own.add(k); taken.add(k); if(cur&&cur.to===a-1) cur.to=a; else { cur={s:g.s,from:a,to:a}; P.segs.push(cur); } P.pg+=ayW(g.s,a); } } });
+  const auto=plan?days.filter((P,i)=>plan[i].m==='auto'):days, free=(s,a)=>!taken.has(s*1000+a);
   // Выученное по джузам (в порядке повторения). Если джузов не меньше, чем дней круга, — режем по границам джузов
   // (7 джузов → по джузу в день, 14 → по два); иначе делим по аятам поровну.
   const juzUnits=[]; for(const J of (ord==='desc'?[...JUZ].reverse():JUZ)){ const segs=[]; let pg=0;
     for(const g of juzSegments(J.n)){ const m=memStr(g.s); let cur=null;
-      for(let a=g.from;a<=g.to;a++){ if(m.charCodeAt(a-1)===49){ if(cur&&cur.to===a-1) cur.to=a; else { cur={s:g.s,from:a,to:a}; segs.push(cur); } pg+=ayW(g.s,a); } } }
-    if(pg>0) juzUnits.push({segs,pg}); }
-  if(total>0&&juzUnits.length>=N){
+      for(let a=g.from;a<=g.to;a++){ if(m.charCodeAt(a-1)===49&&free(g.s,a)){ if(cur&&cur.to===a-1) cur.to=a; else { cur={s:g.s,from:a,to:a}; segs.push(cur); } pg+=ayW(g.s,a); } } }
+    if(pg>0) juzUnits.push({segs,pg,n:J.n}); }
+  const K=auto.length, total=plan?juzUnits.reduce((a,U)=>a+U.pg,0):quranTotals().pg, per=total/K, rest=K?[]:juzUnits;
+  if(K&&total>0&&juzUnits.length>=K){
     // джузы подряд делим на N групп так, чтобы самый большой день был как можно меньше (у каждого дня хотя бы один джуз)
     const n=juzUnits.length, pre=[0]; juzUnits.forEach(U=>pre.push(pre[pre.length-1]+U.pg));
-    const dp=Array.from({length:N+1},()=>Array(n+1).fill(Infinity)), cut=Array.from({length:N+1},()=>Array(n+1).fill(0)); dp[0][0]=0;
-    for(let k=1;k<=N;k++) for(let i=k;i<=n;i++) for(let j=k-1;j<i;j++){ const v=Math.max(dp[k-1][j],pre[i]-pre[j]); if(v<dp[k][i]-1e-9){ dp[k][i]=v; cut[k][i]=j; } }
-    for(let k=N,i=n;k>0;k--){ const j=cut[k][i]; for(let u=j;u<i;u++){ portions[k-1].segs.push(...juzUnits[u].segs); portions[k-1].pg+=juzUnits[u].pg; } i=j; } }
-  else if(total>0){ let acc=0;
+    const dp=Array.from({length:K+1},()=>Array(n+1).fill(Infinity)), cut=Array.from({length:K+1},()=>Array(n+1).fill(0)); dp[0][0]=0;
+    for(let k=1;k<=K;k++) for(let i=k;i<=n;i++) for(let j=k-1;j<i;j++){ const v=Math.max(dp[k-1][j],pre[i]-pre[j]); if(v<dp[k][i]-1e-9){ dp[k][i]=v; cut[k][i]=j; } }
+    for(let k=K,i=n;k>0;k--){ const j=cut[k][i]; for(let u=j;u<i;u++){ auto[k-1].segs.push(...juzUnits[u].segs); auto[k-1].pg+=juzUnits[u].pg; } i=j; } }
+  else if(K&&total>0){ let acc=0;
     for(const S of (ord==='desc'?[...SUR].reverse():SUR)){ const m=memStr(S.n); if(m.indexOf('1')<0) continue;
-      for(let a=1;a<=S.ayahs;a++){ if(m.charCodeAt(a-1)!==49) continue;
-        const pa=ayW(S.n,a), i=Math.min(N-1,Math.floor((acc+pa/2)/per+1e-9)), P=portions[i], L=P.segs[P.segs.length-1];
+      for(let a=1;a<=S.ayahs;a++){ if(m.charCodeAt(a-1)!==49||!free(S.n,a)) continue;
+        const pa=ayW(S.n,a), i=Math.min(K-1,Math.floor((acc+pa/2)/per+1e-9)), P=auto[i], L=P.segs[P.segs.length-1];
         if(L&&L.s===S.n&&L.to===a-1) L.to=a; else P.segs.push({s:S.n,from:a,to:a}); P.pg+=pa; acc+=pa; } } }
   const start=q.cycleStart||t, dd=Math.max(0,diffDays(start,t)), no=Math.floor(dd/N);
-  return {N,portions,total,per,idx:dd%N,no,curStart:addDays(start,no*N),pending:start>t};
+  return {N,portions:days,plan,rest,idx:dd%N,no,curStart:addDays(start,no*N),pending:start>t};
 }
 function portionLabel(P){
   if(!P.segs.length) return '—';
+  if(P.name) return P.name;
   // целые джузы — называем джузами
   const whole=JUZ.filter(J=>{ const js=juzSegments(J.n); return js.every(g=>P.segs.some(x=>x.s===g.s&&x.from<=g.from&&x.to>=g.to)); }).map(J=>J.n);
   if(whole.length){ const pgW=whole.reduce((a,j)=>a+juzStats(j).pg,0); if(Math.abs(pgW-P.pg)<0.6) return whole.length===1?`Джуз ${whole[0]}`:`Джузы ${whole.join(', ')}`; }
@@ -2011,12 +2034,12 @@ function portionLabel(P){
   if(P.segs.length===1) return `${A.n}. ${A.name}, аяты ${a.from}–${a.to}, джуз ${ja}`;
   return `${one(A,a,a.from===1,'a')} → ${one(B,b,b.to===B.ayahs,'b')}, ${ja===jb?'джуз '+ja:'джузы '+ja+'–'+jb}`;
 }
-const portionName=P=>esc(portionLabel(P)).replace(/(джузы?) /i,'$1\u00a0');
+const portionName=P=>esc(portionLabel(P)).replace(/(джузы?) /gi,'$1\u00a0');
 // ключ порции учитывает настройки круга (начало, длину, порядок): при их смене старые отметки не путаются с новыми
 const cycSig=()=>{ const q=state.quran; return `${q.cycleStart}/${q.cycleDays||7}/${q.revOrder||'asc'}`; };
 const cycKey=(no,i)=>cycSig()+'#'+no+':'+i;
 // Отмечает повторение набора отрезков: страницы в журнал, оценка сурам, закрывает порции круга
-function applyRevSegs(segs,quality,date,forcePages){
+function applyRevSegs(segs,quality,date,forcePages,own){
   const q=state.quran, cov={};
   for(const g of segs){ const m=memStr(g.s); for(let a=g.from;a<=g.to;a++) if(m.charCodeAt(a-1)===49){ (cov[g.s]=cov[g.s]||new Set()).add(a); } }
   let pages=0; for(const s in cov) for(const a of cov[s]) pages+=ayW(+s,a);
@@ -2026,9 +2049,12 @@ function applyRevSegs(segs,quality,date,forcePages){
   for(const s in cov){ if(cov[s].size===memCount(+s)){ q.rev[s]=srsNext(revRec(+s),quality,date); if(!q.lastRev[s]||q.lastRev[s]<date) q.lastRev[s]=date; } }
   if(q.revMode!=='smart'){ const C=cycleInfo(), d0=diffDays(C.curStart,date);
     // порция засчитывается, если повторено ≥90% её аятов (в т.ч. если повторили заранее)
-    if(!C.pending&&d0>=0&&d0<C.N) C.portions.forEach((P,i)=>{ if(q.cycleDone[cycKey(C.no,i)]||!P.segs.length) return; let tot=0,hit=0;
-      for(const g of P.segs) for(let a=g.from;a<=g.to;a++){ tot++; if(cov[g.s]&&cov[g.s].has(a)) hit++; }
-      if(tot&&hit/tot>=0.9) q.cycleDone[cycKey(C.no,i)]=date; }); }
+    // Одно повторение закрывает один день: сначала отмеченный (own), потом сегодняшний, потом остальные. Если джуз стоит в двух днях, второй ждёт своего раза
+    if(!C.pending&&d0>=0&&d0<C.N){ const ix=C.portions.map((P,i)=>i), rank=i=>i===own?0:i===d0?1:2;
+      for(const i of ix.sort((a,b)=>rank(a)-rank(b)||a-b)){ const P=C.portions[i]; if(q.cycleDone[cycKey(C.no,i)]||!P.segs.length) continue;
+        if(C.plan&&i>d0&&i!==own&&C.portions.some((O,j)=>j!==i&&segsHit(O.segs,P.segs))) continue;
+        let tot=0,hit=0; for(const g of P.segs) for(let a=g.from;a<=g.to;a++){ tot++; if(cov[g.s]&&cov[g.s].has(a)) hit++; }
+        if(hit/tot<0.9) continue; q.cycleDone[cycKey(C.no,i)]=date; if(C.plan) for(const g of P.segs) if(cov[g.s]) for(let a=g.from;a<=g.to;a++) cov[g.s].delete(a); } } }
   return pages;
 }
 function revPages(a,b,q){ const n=b-a+1, d=LD(); act(`Повторение: стр. ${a}–${b} (${n} ${plural(n,'страница','страницы','страниц')})`+dayNote(d),()=>{ applyRevSegs(pagesToSegs(a,b),q,d,n); state.quran.lastRevTo=b; }); }
@@ -2309,7 +2335,7 @@ Object.assign(A,{
     const pages=segs.reduce((p,g)=>{ const m=memStr(g.s); for(let a=g.from;a<=g.to;a++) if(m.charCodeAt(a-1)===49) p+=ayW(g.s,a); return p; },0); if(pages<=0) return toast('В выбранном нет выученных аятов');
     closeModal(); marking(()=>act(`Повторение записано: ≈${fmt(pages)} стр.`+dayNote(date),()=>{ applyRevSegs(segs,R.q,date); })); },
   'cyc-done':el=>{ const i=+el.dataset.i, k=+el.dataset.q||3, C=cycleInfo(), P=C.portions[i], d=LD(); if(!P||!P.segs.length) return;
-    act(`Порция дня ${i+1} повторена (≈${fmt(P.pg)} стр.)`+dayNote(d),()=>{ applyRevSegs(P.segs,k,d); state.quran.cycleDone[cycKey(C.no,i)]=d; }); },
+    act(`Порция дня ${i+1} повторена (≈${fmt(P.pg)} стр.)`+dayNote(d),()=>{ applyRevSegs(P.segs,k,d,0,i); state.quran.cycleDone[cycKey(C.no,i)]=d; }); },
   'dy-open':el=>{ flushNote(); pickDay(el.dataset.d||today()); state.ui.page='dates'; save(); render(); const s=el.dataset.sec&&document.getElementById(el.dataset.sec); if(s) s.scrollIntoView({block:'center'}); else if(shell()==='tabs') showDay(); },
   'dy-tick':el=>marking(()=>toggleTask(el.dataset.id,el.dataset.d)),
   'fast-tick':el=>marking(()=>A['fast-mark'](el)),
@@ -2361,7 +2387,7 @@ Object.assign(CHG,{
   'ram-flag':el=>{ const n=+el.dataset.day, R=ramadanRange(); act(null,()=>{ const Y=ramYear(R.year); Y[n]=Object.assign(Y[n]||{},{[el.dataset.k]:el.checked}); }); },
 });
 ACH.push(
-  {id:'cyc4',icon:'rev',t:'Четыре круга',d:'Пройти 4 полных круга повторения',p:()=>{ const by={}; for(const k in state.quran.cycleDone){ const no=k.split(':')[0]; by[no]=(by[no]||0)+1; } return [Object.values(by).filter(c=>c>=(state.quran.cycleDays||7)).length,4]; }},
+  {id:'cyc4',icon:'rev',t:'Четыре круга',d:'Пройти 4 полных круга повторения',p:()=>{ const by={}; for(const k in state.quran.cycleDone){ const no=k.split(':')[0]; by[no]=(by[no]||0)+1; } const need=cycPlan()?Math.max(1,cycleInfo().portions.filter(P=>P.segs.length).length):state.quran.cycleDays||7; return [Object.values(by).filter(c=>c>=need).length,4]; }},
   {id:'ram30',icon:'ramadan',t:'Весь Рамадан',d:'Отметить пост во все дни Рамадана',p:()=>{ const R=ramadanRange(); if(!R) return [0,1]; const Y=state.ramadan[R.year]||{}; let f=0; for(let i=1;i<=R.days;i++) if((Y[i]||{}).f==='y') f++; return [f,R.days]; }}
 );
 
@@ -2434,29 +2460,73 @@ function pageHifz(){
 const modeChip=()=>{ const q=state.quran, N=q.cycleDays||7; return `<button class="btn sm" data-act="rv-mode" aria-label="Система повторения">${ico('repeat')}${q.revMode==='smart'?'Умное':`Круг: ${N} ${plural(N,'день','дня','дней')}`}<span class="caret">▾</span></button>`; };
 function cycleCard(){
   const q=state.quran, C=cycleInfo();
-  if(C.pending) return `<section class="sec"><h2>План</h2><div class="tip">${ico('repeat')}<div><b>Круг начнётся ${fmtD(C.curStart)}</b>До начала ${daysW(diffDays(today(),C.curStart))}. Дату можно изменить кнопкой «Круг» вверху.</div></div></section>`;
+  if(C.pending) return `<section class="sec"><div class="sec-n"><h2>План</h2>${CP_BTN}</div><div class="tip">${ico('repeat')}<div><b>Круг начнётся ${fmtD(C.curStart)}</b>До начала ${daysW(diffDays(today(),C.curStart))}. Дату можно изменить кнопкой «Круг» вверху.</div></div></section>`;
   const done=C.portions.map((P,i)=>q.cycleDone[cycKey(C.no,i)]), all=C.portions.filter(P=>P.segs.length).length, n=done.filter(Boolean).length, left=C.portions.reduce((a,P,i)=>a+(done[i]?0:P.pg),0);
-  return `<section class="sec"><div class="sec-n"><h2>Круг ${C.no+1}</h2><span class="sub">${fmtDs(C.curStart)} – ${fmtDs(addDays(C.curStart,C.N-1))}, ${left>.05?`осталось ≈${fmt(left)} стр.`:'пройден'}</span></div>
+  return `<section class="sec"><div><div class="sec-n cp-h"><h2>Круг ${C.no+1}</h2>${CP_BTN}</div><span class="sub">${fmtDs(C.curStart)} – ${fmtDs(addDays(C.curStart,C.N-1))}, ${left>.05?`осталось ≈${fmt(left)} стр.`:'пройден'}</span></div>
     <div><div class="kv"><span>Повторено порций</span><b>${n} из ${all}</b></div><div class="cyc-cells">${C.portions.map((P,i)=>`<span class="cyc-cell ${done[i]?'ok':i<C.idx&&P.segs.length?'miss':i===C.idx?'now':''}"></span>`).join('')}</div></div>
-    <div class="card rows">${C.portions.map((P,i)=>{ const d=addDays(C.curStart,i), now=i===C.idx, miss=i<C.idx&&!done[i]&&P.segs.length, can=P.segs.length&&i<=C.idx, t=P.segs.length?portionName(P):'Нет повторения';
-      return `<div class="li${now?' now':''}${done[i]?' done':''}" data-key="p${i}">${can||done[i]?markBtn({t:'день '+(i+1),done:!!done[i],act:'cyc-mark',attr:`data-i="${i}"`}):markBtn({t:'день '+(i+1),off:true,act:'cyc-mark',attr:`data-i="${i}" disabled`})}<div class="go"><span><b>${t}</b><span class="sub">${now?'Сегодня':WD[dow(d)]+', '+fmtDs(d)}${P.segs.length?', '+portionPages(P):''}${miss?'. <span class="miss">Пропущено</span>':''}</span></span></div></div>`; }).join('')}</div></section>`;
+    <div class="card rows">${C.portions.map((P,i)=>{ const d=addDays(C.curStart,i), now=i===C.idx, miss=i<C.idx&&!done[i]&&P.segs.length, can=P.segs.length&&i<=C.idx, t=P.segs.length?portionName(P):P.off?'Выходной':'Нет повторения', times=cpTimes(C,i);
+      return `<div class="li${now?' now':''}${done[i]?' done':''}" data-key="p${i}">${can||done[i]?markBtn({t:'день '+(i+1),done:!!done[i],act:'cyc-mark',attr:`data-i="${i}"`}):markBtn({t:'день '+(i+1),off:true,act:'cyc-mark',attr:`data-i="${i}" disabled`})}<button class="go" data-act="cp-day" data-i="${i}"><span><b>${t}</b><span class="sub">${now?'Сегодня':WD[dow(d)]+', '+fmtDs(d)}${P.segs.length?', '+portionPages(P):''}${miss?'. <span class="miss">Пропущено</span>':''}</span>${times>1?`<span class="pill">${timesW(times)} за круг</span>`:''}</span>${NEXT}</button></div>`; }).join('')}</div>${cpRest(C)}</section>`;
 }
 function pageRev(){
-  const q=state.quran, T=quranTotals(), g=revGoal(), cyc=q.revMode!=='smart', N=q.cycleDays||7, d=LD(), v=state.log.rev[d]||0, met=g>0&&v>=g-1e-6;
-  let h=pageHead('rev','Повторение',cyc?`Каждые ${N} ${plural(N,'день','дня','дней')} — полный круг по всему выученному. Систему, длину и начало круга меняет кнопка «Круг».`:'Суры приходят на повторение тем чаще, чем слабее вы их помните. Систему меняет кнопка «Умное».',modeChip()+dayChip())+'<div class="stack">';
+  const q=state.quran, T=quranTotals(), g=revGoal(LD()), cyc=q.revMode!=='smart', N=q.cycleDays||7, d=LD(), v=state.log.rev[d]||0, met=g>0&&v>=g-1e-6;
+  let h=pageHead('rev','Повторение',cyc?`Каждые ${N} ${plural(N,'день','дня','дней')} — полный круг по всему выученному. Систему, длину и начало круга меняет кнопка «Круг», а что повторять в какой день — кнопка «Настроить дни».`:'Суры приходят на повторение тем чаще, чем слабее вы их помните. Систему меняет кнопка «Умное».',modeChip()+dayChip())+'<div class="stack">';
   if(!T.ay) return h+`<div class="empty">${starIco()}<div class="empty-t">Пока нечего повторять</div><div class="sub">Отметьте выученное, и здесь появится план повторения.</div><button class="btn primary big" data-act="nav" data-p="hifz">К заучиванию</button></div></div>`;
   h+='<div class="cols"><div>';
   if(cyc){ const o=revPortion(d); if(!o.pending){ const ok=!!o.done;
-      h+=nextCard({cap:ok?`Порция дня ${o.ix+1} повторена`:`День ${o.ix+1} из ${o.C.N}`,title:o.P.segs.length?portionName(o.P):'На этот день повторения нет',sub:o.P.segs.length?`${portionPages(o.P)}, ≈${fmt(o.P.pg)} стр.`:'',v,g,
-        btns:ok||!o.P.segs.length?`<button class="btn big soft" data-act="mk-open" data-k="rev">Записать ещё</button>`:`<button class="btn big primary" data-act="do" data-do="cyc-done" data-i="${o.ix}" data-q="3">Повторил порцию</button><button class="btn big" data-act="mk-open" data-k="rev">С оценкой</button>`}); } }
+      h+=nextCard({cap:ok?`Порция дня ${o.ix+1} повторена`:`День ${o.ix+1} из ${o.C.N}`,title:o.P.segs.length?portionName(o.P):o.P.off?'Выходной':'На этот день повторения нет',sub:o.P.segs.length?`${portionPages(o.P)}, ≈${fmt(o.P.pg)} стр.`:'',v,g,
+        btns:ok||!o.P.segs.length?`<button class="btn big soft" data-act="mk-open" data-k="rev">${v>0?'Записать ещё':'Записать повторение'}</button>`:`<button class="btn big primary" data-act="do" data-do="cyc-done" data-i="${o.ix}" data-q="3">Повторил порцию</button><button class="btn big" data-act="mk-open" data-k="rev">С оценкой</button>`}); } }
   else { const sug=revSuggest(); h+=`<section class="sec"><div class="sec-n"><h2>Пора повторить</h2><span class="sub">${dayWord(d,true)}: ${fmt(v)}${g>0?' из '+fmt(g):''} стр.</span></div>${g>0?bar(v/g):''}${sug.length?`<div class="card"><ul class="portion rev-list">${sug.slice(0,8).map(x=>`<li><span><b>${esc(x.S.name)}</b><div class="sub">≈${fmt(x.pg)} стр., ${x.st.label}</div></span>${rateBtns('do',`data-do="rev" data-s="${x.S.n}"`)}</li>`).join('')}</ul></div>`:`<div class="tip ok">${ico('check')}<div><b>На сегодня всё повторено</b></div></div>`}</section>`; }
   h+=goRows('Записать другое',[goRow('rv-pages','','edit','Страницы','С какой и сколько'),goRow('rev-log','data-m="juz"','grid','Джузы','Один или несколько'),goRow('rev-log','data-m="sura"','list','Суры','Из выученных')]);
   h+=`</div><aside>${cyc?cycleCard():`<div class="tip">${ico('sparkle')}<div><b>Умное повторение</b>Оценка «Твёрдо» отодвигает суру дальше, «Забыл» возвращает её завтра.</div></div>`}</aside></div>`;
   h+=fold('r-state','list','Состояние страниц и сур','когда повторялись и как помнятся',revStateHtml());
-  h+=fold('r-stats','chart','Статистика','по дням и календарь',`<h3>По дням</h3><div class="sub">страниц за день, последние 30 дней</div>${barChart(state.log.rev,{goal:g,unit:'стр.'})}<h3>Календарь повторения</h3>${heatmap(state.log.rev,{goal:g,wd:q.wd,unit:'стр.'})}`);
+  h+=fold('r-stats','chart','Статистика','по дням и календарь',`<h3>По дням</h3><div class="sub">страниц за день, последние 30 дней</div>${barChart(state.log.rev,{goal:revAvg(),unit:'стр.'})}<h3>Календарь повторения</h3>${heatmap(state.log.rev,{goal:revAvg(),wd:q.wd,unit:'стр.'})}`);
   h+=historyFold('r-hist',['rev']);
   return h+'</div>';
 }
+/* ---------- Ручная настройка дней круга ---------- */
+const CP_BTN=`<button class="btn sm" data-act="cp-open">${ico('edit')}Настроить дни</button>`, timesW=n=>n+' '+plural(n,'раз','раза','раз');
+const DAY_N=['Воскресенье','Понедельник','Вторник','Среда','Четверг','Пятница','Суббота'];
+// круг в 7 дней привязан к дням недели, остальные — к номеру дня
+const cpDay=(C,i,short)=>C.N===7?(short?WD:DAY_N)[dow(addDays(C.curStart,i))]:(short?'день ':'День ')+(i+1);
+// сколько раз за круг стоит то же самое, что в ручном дне i
+function cpTimes(C,i){ const P=C.portions[i]; return P.it?Math.max(...P.it.map(x=>C.portions.filter(O=>O.it&&O.it.some(y=>planKey(y)===planKey(x))).length)):1; }
+// выученное, которое не стоит ни в одном дне
+function cpRest(C,btn=true){ const R=C.rest, pg=R.reduce((a,U)=>a+U.pg,0); return pg>.05?`<div class="tip warn">${ico('info')}<div><b>Не вошло в круг: ${R.length===1?'джуз':'джузы'} ${R.map(U=>U.n).join(', ')}, ≈${fmt(pg)} стр.</b>Выучено, но не стоит ни в одном дне. Поставьте в нужный день или сделайте один из дней «Авто».${btn?`<div class="row mt3"><button class="btn sm" data-act="cp-open">Настроить дни</button></div>`:''}</div></div>`:''; }
+// начало недельного круга сдвинулось — дни недели остаются на своих местах
+function planTurn(st){ const q=state.quran, p=cycPlan(); if(!p||p.length!==7) return; const k=((diffDays(q.cycleStart,st)%7)+7)%7; q.plan=p.map((x,i)=>p[(i+k)%7]); }
+const juzKnown=()=>{ const L=JUZ.filter(J=>juzStats(J.n).mem).map(J=>J.n); return state.quran.revOrder==='desc'?L.reverse():L; };
+const planJuz=()=>{ const L=juzKnown(), N=state.quran.cycleDays||7; return Array.from({length:N},(_,i)=>L[i]?{m:'man',it:[{k:'juz',n:L[i]}]}:{m:'off'}); };
+function cpHtml(){ const C=cycleInfo(), L=juzKnown(), byJuz=!!C.plan&&C.plan.every(x=>x.m==='off'||x.m==='man'&&x.it.length===1&&x.it[0].k==='juz'), free=C.N-L.length;
+  const opt=(v,t,s,on)=>`<button class="sheet-opt${on?' on':''}" data-act="cp-set" data-v="${v}" aria-pressed="${on}"><span><b>${t}</b><span class="sub">${s}</span></span>${on?ico('check'):''}</button>`;
+  return `<div class="mhead"><div><h2>Дни круга</h2><div class="sub">Настройка действует на каждый круг</div></div>${CLOSE}</div><div class="mk"><div class="sheet-list">${opt('auto','Поровну',`Приложение само делит всё выученное, ≈${fmt(revAvg())} стр. в день`,!C.plan)}${free>=0?opt('juz','По джузу в день',free?`Свободных дней: ${free}. Что повторить в них ещё раз, выбираете сами`:'Каждый день один джуз',byJuz):''}</div>
+    ${cpRest(C,false)}<section class="sec"><h2>Каждый день отдельно</h2><div class="card rows">${C.portions.map((P,i)=>{ const t=cpTimes(C,i); return goRow('cp-day',`data-i="${i}" data-back="1"`,'',cpDay(C,i),(P.segs.length?`${portionName(P)}, ${portionPages(P)}`:P.off?'Выходной':'Нет повторения')+(t>1?`, ${timesW(t)} за круг`:'')); }).join('')}</div></section></div>`; }
+// окно одного дня: UI.cp — черновик, записывается кнопкой «Сохранить»
+function cpDraft(){ const D=UI.cp, N=state.quran.cycleDays||7, p=Array.from({length:N},(_,i)=>(state.quran.plan||[])[i]||{m:'auto'}); p[D.i]=D.m==='man'&&D.it.length?{m:'man',it:D.it}:{m:D.m==='off'?'off':'auto'}; return p; }
+function cpDayHtml(){ const D=UI.cp, C=cycleInfo(cpDraft()), P=C.portions[D.i], man=D.m==='man', has=x=>D.it.some(y=>planKey(y)===planKey(x)), can=!man||D.it.length>0;
+  let h=`<div class="mhead"><div><h2>${cpDay(C,D.i)}</h2><div class="sub">Так будет в каждом круге</div></div>${CLOSE}</div><div class="mk">${segB('cp-m',[['auto','Авто'],['man','Вручную'],['off','Выходной']],D.m)}`;
+  if(D.m==='auto') h+=`<div class="tip"><div><div class="mk-h">${P.segs.length?portionName(P):'Нет повторения'}</div><div class="sub">${P.segs.length?`${portionPages(P)}, ≈${fmt(P.pg)} стр. Приложение само ставит сюда то, чего нет в ручных днях.`:'Всё выученное уже стоит в других днях.'}</div></div></div>`;
+  else if(!man) h+=`<div class="tip"><div><div class="mk-h">Повторения нет</div><div class="sub">${C.plan&&C.plan.some(x=>x.m==='auto')?'Страницы этого дня разойдутся по дням «Авто».':'Дней «Авто» в круге нет, остальные дни не изменятся.'}</div></div></div>`;
+  else { if(D.it.length) h+=`<div class="card rows">${D.it.map((x,j)=>{ const st=segStats(planSegs(x)), dd=C.portions.map((O,i)=>i!==D.i&&O.it&&O.it.some(y=>planKey(y)===planKey(x))?cpDay(C,i,true):'').filter(Boolean);
+        return `<div class="li"><div class="go"><span><b>${esc(planName(x))}</b><span class="sub">≈${fmt(st.pgMem)} стр.${dd.length?' Ещё стоит: '+dd.join(', '):''}</span></span></div><button class="btn ghost icon" data-act="cp-del" data-j="${j}" aria-label="Убрать: ${esc(planName(x))}">${ico('close')}</button></div>`; }).join('')}</div>`;
+    h+=`<div class="fld"><span>Что повторять</span>${segB('cp-by',[['juz','Джузы'],['sura','Суры'],['pg','Страницы']],D.by)}`;
+    if(D.by==='juz') h+=`<div class="juz-pick">${JUZ.filter(J=>juzStats(J.n).mem||has({k:'juz',n:J.n})).map(J=>`<label class="chip jp"><input type="checkbox" data-chg="cp-pick" data-k="juz" data-n="${J.n}" ${has({k:'juz',n:J.n})?'checked':''}><span>${J.n}<small>${Math.floor(juzStats(J.n).frac*100)}%</small></span></label>`).join('')}</div>`;
+    else if(D.by==='sura') h+=`<div class="sura-pick">${memorizedSurahs().map(S=>`<label class="sp"><input type="checkbox" data-chg="cp-pick" data-k="sura" data-n="${S.n}" ${has({k:'sura',n:S.n})?'checked':''}><span>${S.n}. ${esc(S.name)}</span><span class="sub">≈${fmt(surPagesMem(S.n))} стр.</span></label>`).join('')}</div>`;
+    else h+=`<div class="pair">с <input type="number" inputmode="numeric" id="cpA" min="1" max="${TOTAL_PAGES}" aria-label="С какой страницы"> по <input type="number" inputmode="numeric" id="cpB" min="1" max="${TOTAL_PAGES}" aria-label="По какую страницу"></div><button class="btn" data-act="cp-pg">${ico('plus')}Добавить страницы</button>`;
+    h+=`</div>${D.it.length?`<div class="kv"><span>Всего в этот день</span><b>≈${fmt(P.pg)} стр.</b></div>`:''}`; }
+  return h+cpRest(C,false)+`</div><div class="mfoot"><button class="btn primary big" data-act="cp-save" ${can?'':'disabled'}>${can?'Сохранить':'Выберите, что повторять'}</button></div>`; }
+function cpOpen(){ UI.modalRefresh=()=>morph($('#modalBox'),cpHtml()); openModal(cpHtml(),'small'); }
+Object.assign(A,{
+  'cp-open':cpOpen,
+  'cp-set':el=>{ const v=el.dataset.v; act(v==='auto'?'Круг: поровну, автоматически':'Круг: по джузу в день',()=>{ if(v==='auto') delete state.quran.plan; else state.quran.plan=planJuz(); }); },
+  'cp-day':el=>{ const i=+el.dataset.i, x=(cycPlan()||[])[i]||{m:'auto'}; UI.cp={i,m:x.m,it:(x.it||[]).map(y=>({...y})),by:'juz',back:!!el.dataset.back}; UI.modalRefresh=()=>morph($('#modalBox'),cpDayHtml()); openModal(cpDayHtml(),'small'); },
+  'cp-m':el=>{ UI.cp.m=el.dataset.v; UI.modalRefresh(); }, 'cp-by':el=>{ UI.cp.by=el.dataset.v; UI.modalRefresh(); },
+  'cp-del':el=>{ UI.cp.it.splice(+el.dataset.j,1); UI.modalRefresh(); },
+  'cp-pg':()=>{ const r=readPages('cpA','cpB'), D=UI.cp; if(!r) return toast('Укажите страницы: с какой по какую'); const x={k:'pg',a:r[0],b:r[1]}; if(!pagesMemStat(x.a,x.b).mem) return toast('На этих страницах пока нет выученного');
+    if(!D.it.some(y=>planKey(y)===planKey(x))) D.it.push(x); $('#cpA').value=$('#cpB').value=''; UI.modalRefresh(); },
+  'cp-save':()=>{ const D=UI.cp, p=cpDraft(), C=cycleInfo(), w=D.m==='off'?'выходной':D.m==='man'?D.it.map(planName).join(', '):'авто'; if(!D.back) closeModal();
+    act(`${cpDay(C,D.i)}: ${w}`,()=>{ if(p.some(x=>x.m!=='auto')) state.quran.plan=p; else delete state.quran.plan; }); if(D.back) cpOpen(); },
+});
+Object.assign(CHG,{ 'cp-pick':el=>{ const D=UI.cp, x={k:el.dataset.k,n:+el.dataset.n}; D.it=el.checked?[...D.it,x]:D.it.filter(y=>planKey(y)!==planKey(x)); UI.modalRefresh(); } });
 function openRevModeSheet(){ const q=state.quran, smart=q.revMode==='smart', N=q.cycleDays||7;
   openModal(`<div class="mhead"><h2>Система повторения</h2>${CLOSE}</div>
   <div class="sheet-list">${[['cycle','Круг','Всё выученное за N дней — каждый день своя порция'],['smart','Умное','Суры приходят на повторение тем чаще, чем слабее вы их помните (с оценками)']].map(([k,l,dsc])=>{ const on=(k==='smart')===smart; return `<button class="sheet-opt${on?' on':''}" data-act="rv-setmode" data-m="${k}"><span><b>${l}</b><span class="sub">${dsc}</span></span>${on?ico('check'):''}</button>`; }).join('')}</div>
@@ -2466,6 +2536,7 @@ function openRevModeSheet(){ const q=state.quran, smart=q.revMode==='smart', N=q
     <label class="f"><span>Порядок</span><select id="cyOrder"><option value="asc" ${q.revOrder!=='desc'?'selected':''}>С начала мусхафа (аль-Фатиха → ан-Нас)</option><option value="desc" ${q.revOrder==='desc'?'selected':''}>С конца (ан-Нас → аль-Бакара)</option></select></label>
     <label class="f"><span>Начало круга — день 1</span><input type="date" id="cyStart" value="${q.cycleStart}"></label>
     <div class="sub">Можно выбрать прошлую или будущую дату: дальше круги идут друг за другом от неё.</div>
+    <button class="btn" data-act="cp-open">${ico('calendar')}Настроить дни</button>
     <div class="mfoot"><button class="btn" data-act="rv-restart">Новый круг с сегодня</button><span class="spacer"></span><button class="btn primary" data-act="rv-cyc-save">Сохранить</button></div>`}`,'small'); }
 
 Object.assign(A,{
@@ -2486,8 +2557,8 @@ Object.assign(A,{
   'rv-mode':()=>openRevModeSheet(),
   'rv-setmode':el=>{ const m=el.dataset.m; act(null,()=>{ const q=state.quran; q.revMode=m; if(m==='cycle'&&!q.cycleStart) q.cycleStart=today(); }); openRevModeSheet(); },
   'rv-cyc-save':()=>{ const n=Math.max(1,Math.min(60,parseInt($('#cyDays').value)||7)), o=$('#cyOrder').value, st=$('#cyStart').value||today(); closeModal();
-    act(`Круг: ${n} ${plural(n,'день','дня','дней')}, начало ${fmtD(st)}`,()=>{ const q=state.quran; q.cycleDays=n; q.revOrder=o; q.cycleStart=st; }); },
-  'rv-restart':()=>{ closeModal(); act('Новый круг начат сегодня',()=>{ state.quran.cycleStart=today(); }); },
+    act(`Круг: ${n} ${plural(n,'день','дня','дней')}, начало ${fmtD(st)}`,()=>{ const q=state.quran; if(n!==(q.cycleDays||7)){ if(q.plan) q.plan=q.plan.slice(0,n); } else planTurn(st); q.cycleDays=n; q.revOrder=o; q.cycleStart=st; }); },
+  'rv-restart':()=>{ closeModal(); act('Новый круг начат сегодня',()=>{ planTurn(today()); state.quran.cycleStart=today(); }); },
   'rv-smart-save':()=>{ const v=parseFloat($('#smGoal').value); closeModal(); act('Сохранено',()=>{ state.quran.revGoal=isFinite(v)&&v>0?v:0; }); },
   'rv-pages':()=>{ openMark('rev'); UI.mk.mode='pages'; UI.modalRefresh(); },
   'cyc-mark':el=>{ if(el.getAttribute('aria-pressed')==='true') return undoStack.length&&UI.lastMark&&UI.lastMark.k==='cyc'+el.dataset.i&&UI.lastMark.top===undoStack[undoStack.length-1]?undo():openMark('rev');
@@ -2698,7 +2769,7 @@ function unlockScroll(){ if(!LOCKS) return; LOCKS--; if(LOCKS) return; const b=d
 
 /* ===================== 1.5.2: ВЕРСИЯ И ОБНОВЛЕНИЯ ВЕБ-ВЕРСИИ ===================== */
 // Номер версии (менять при каждом выпуске). Веб-версия сама проверяет сайт и предлагает обновиться.
-const APP_VER='2.1.1';
+const APP_VER='2.2.0';
 const verNum=v=>String(v).split('.').map(n=>+n||0).reduce((a,n,i)=>a+n*Math.pow(1000,2-i),0);
 var UPD_LAST=0;
 async function checkUpdate(force){ if(HOST||!('serviceWorker' in navigator)) return false; if(!force&&Date.now()-UPD_LAST<10*60000) return false; UPD_LAST=Date.now();
@@ -3041,7 +3112,7 @@ function aiContext(){
   const sumKind=(k,d)=>state.items.filter(i=>i.kind===k).reduce((s,i)=>s+((i.log||{})[d]||0),0);
   L.push(`Сегодня: ${t} (${fmtD(t)}, ${hijri(t)}). Приложением пользуется с ${state.created}.`);
   if(isOn('hifz')) L.push(`ЗАУЧИВАНИЕ КОРАНА: выучено ≈${fmt(T.pg)} из ${TOTAL_PAGES} стр. (${T.full} сур целиком, ${T.part} частично). Цель: ${fmt(q.goal)} стр. в день${q.deadline?', срок до '+q.deadline:''}. Выучено за 7 дней: ${fmt(lastN(state.log.hifz,7))} стр., за предыдущие 7: ${fmt(lastN(state.log.hifz,7,7))}, за 30 дней: ${fmt(lastN(state.log.hifz,30))}.`);
-  if(isOn('rev')) L.push(`ПОВТОРЕНИЕ КОРАНА: режим «${q.revMode==='cycle'?'круг за '+q.cycleDays+' дн.':'умное повторение'}». Повторено за 7 дней: ${fmt(lastN(state.log.rev,7))} стр., за предыдущие 7: ${fmt(lastN(state.log.rev,7,7))}, за 30 дней: ${fmt(lastN(state.log.rev,30))}.`);
+  if(isOn('rev')) L.push(`ПОВТОРЕНИЕ КОРАНА: режим «${q.revMode==='cycle'?'круг за '+q.cycleDays+' дн.'+(cycPlan()?', дни настроены вручную':''):'умное повторение'}». Повторено за 7 дней: ${fmt(lastN(state.log.rev,7))} стр., за предыдущие 7: ${fmt(lastN(state.log.rev,7,7))}, за 30 дней: ${fmt(lastN(state.log.rev,30))}.`);
   if(isOn('khatm')){ const k=state.khatm; L.push(`ЧТЕНИЕ КОРАНА (хатм): текущий хатм — стр. ${fmt(k.cur.page||0)} из ${TOTAL_PAGES}, начат ${k.cur.start}; завершено хатмов: ${k.done.length}; цель ${k.goal||0} стр. в день; прочитано за 7 дней: ${fmt(lastN(k.log,7))} стр.`); }
   const items=state.items.filter(i=>isOn(i.kind==='book'?'books':'lessons')).sort((a,b)=>(!!a.finished)-(!!b.finished)).slice(0,40);
   if(items.length){ L.push('КНИГИ И УРОКИ (id в квадратных скобках):'); for(const i of items){ const u=i.unit||KIND[i.kind].unit;
